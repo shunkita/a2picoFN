@@ -38,7 +38,7 @@ message(STATUS "GIT_TAG is ${GIT_TAG}")
 # =============================================================================
 # 6502 Expansion ROM Pipeline (6502/FIRMWARE.S -> firmware.rom)
 # =============================================================================
-find_program(CL65_BIN cl65 PATHS /Users/oshuno/bin REQUIRED)
+find_program(CL65_BIN cl65 PATHS "$ENV{HOME}/bin" REQUIRED)
 
 set_source_files_properties(incbin.S OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/firmware.rom)
 add_custom_command(
