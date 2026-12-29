@@ -23,8 +23,7 @@ BOOT    LDA #$01        ; SMARTPORT FIRMWARE
         STA BANKSET
         JMP BOOT1
 
-PDBOOT  JSR PRODOS
-        LDA #$01        ; SMARTPORT FIRMWARE
+PDBOOT  LDA #$01        ; SMARTPORT FIRMWARE
         STA BANKSET
         JMP BOOT2
 
@@ -39,7 +38,20 @@ COMMON  LDA #$01        ; SMARTPORT FIRMWARE
 ; COMMON QUIT ;
 ;;;;;;;;;;;;;;;
 QUIT    STA BANKCLR
-        RTS
+        LDA MSLOT       ; ACTIVE SLOT ROM HI BYTE ($CN)
+        PHA
+        LDA #<(EXITBOT-1)
+        PHA
+        RTS             ; DEACTIVATE $CFFF IN SLOT ROM BEFORE RETURNING
+
+QUITDISK
+        STA BANKCLR
+        PHA             ; SAVE RETURN CODE A
+        LDA MSLOT       ; ACTIVE SLOT ROM HI BYTE ($CN)
+        PHA
+        LDA #<(EXITDSK-1)
+        PHA
+        RTS             ; RETURN TO EXITDISK IN SLOT ROM
 
 ;;;;;;;;;;;;;;;;;;;;;;;
 ; READ 512-BYTE BLOCK ;
@@ -61,7 +73,6 @@ RDBLOCK LDA #$02        ; READ 1. PAGE CODE
 CFG     LDA #$01        ; SMARTPORT FIRMWARE
         STA BANKSET
         JSR CFGHDLR
-        STA BANKCLR
-        RTS
+        JMP QUIT
 
         .RES $D000-*

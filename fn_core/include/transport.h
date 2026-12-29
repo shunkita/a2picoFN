@@ -48,4 +48,14 @@ void transport_write_byte(uint8_t data);
  */
 void transport_flush(void);
 
+/*
+ * Clear receive and transmit buffers (e.g., on Apple II hardware reset).
+ */
+void transport_clear_buffers(void);
+
+/*
+ * Close active client connection and return to listening state.
+ */
+void transport_disconnect(void);
+
 #endif

@@ -320,3 +320,34 @@ void transport_flush(void) {
 
     tx_len = 0;
 }
+
+void transport_clear_buffers(void) {
+    net_mgr_lwip_lock();
+    rx_head = 0;
+    rx_tail = 0;
+    tx_len = 0;
+    __dmb();
+    net_mgr_lwip_unlock();
+}
+
+void transport_disconnect(void) {
+    net_mgr_lwip_lock();
+    if (client_pcb) {
+        tcp_arg(client_pcb, NULL);
+        tcp_recv(client_pcb, NULL);
+        tcp_err(client_pcb, NULL);
+        if (tcp_close(client_pcb) != ERR_OK) {
+            tcp_abort(client_pcb);
+        }
+        client_pcb = NULL;
+    }
+    rx_head = 0;
+    rx_tail = 0;
+    tx_len = 0;
+    transport_connected = false;
+    if (state == STATE_CLIENT_CONNECTED) {
+        state = STATE_NET_CONNECTED_LISTENING;
+    }
+    __dmb();
+    net_mgr_lwip_unlock();
+}

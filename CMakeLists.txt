@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.13...3.27)
 
 set(PROJECT_NAME a2picoFN)
-set(VERSION "2026-11-21" CACHE STRING "Firmware release date/version")
+set(VERSION "2026-12-29" CACHE STRING "Firmware release date/version")
 set(NET_HOSTNAME "a2picofn" CACHE STRING "DHCP hostname")
 
 if(NOT DEFINED PICO_BOARD OR "${PICO_BOARD}" STREQUAL "")

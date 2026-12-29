@@ -42,15 +42,19 @@ volatile uint8_t sp_buffer[0x0400];
 volatile uint16_t sp_read_offset;
 volatile uint16_t sp_write_offset;
 
+static volatile uint32_t sp_reset_gen;
+
 void sp_init(void) {
     // Dedicated SmartPort bridge: explicitly reset state before bus operations
     sp_reset();
 }
 
 void __time_critical_func(sp_reset)(void) {
+    sp_reset_gen++;
     sp_control = CONTROL_NONE;
     sp_read_offset = sp_write_offset = 0;
     sp_buffer[0] = sp_buffer[1] = 0;
+    __dmb();
     slip_reset();
 }
 
@@ -58,7 +62,11 @@ void sp_task(void) {
     slip_task();
     config_ui_task();
 
-    switch (sp_control) {
+    uint32_t gen = sp_reset_gen;
+    __dmb();
+    uint8_t ctrl = sp_control;
+
+    switch (ctrl) {
         case CONTROL_NONE:
         case CONTROL_DONE:
             return;
@@ -66,6 +74,9 @@ void sp_task(void) {
         case CONTROL_CONFIG: {
             uint8_t key = sp_buffer[0];
             uint8_t ret = config_ui_process(key, (uint8_t *)&sp_buffer[1]);
+            if (sp_reset_gen != gen) {
+                return;
+            }
             sp_buffer[0] = ret;
             if (ret == CONFIG_RET_QUIT) {
                 config_required = false;
@@ -80,8 +91,12 @@ void sp_task(void) {
 
         case CONTROL_PRODOS:
         case CONTROL_SP:
-            slip_command(sp_control, (uint8_t *)sp_buffer);
+            slip_command(ctrl, (uint8_t *)sp_buffer);
             break;
+    }
+
+    if (sp_reset_gen != gen) {
+        return;
     }
 
     sp_read_offset = sp_write_offset = 0;

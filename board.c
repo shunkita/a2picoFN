@@ -198,7 +198,9 @@ void __time_critical_func(board)(void) {
                 cffx_get[addr & 0xF]();
             } else if (!io) {
                 devsel_get[addr & 0xF]();
-            } else if (!strb || active) {
+            } else if (!strb) {
+                a2pico_putdata(firmware[addr]);
+            } else if (active) {
                 a2pico_putdata(firmware[offset + addr]);
             }
         } else {

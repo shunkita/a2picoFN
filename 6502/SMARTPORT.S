@@ -43,7 +43,7 @@ PDSTS   ; EXECUTE AND GET RETURN CODE
         LDY DATA        ; SIZE HI
 PDOKAY  LDA #$00        ; SUCCESS
 PDDONE  CMP #$01        ; SUCCESS?
-        JMP QUIT
+        JMP QUITDISK
 
 PDRD    ; EXECUTE AND GET RETURN CODE
         JSR RETCODE
@@ -59,7 +59,7 @@ PDWR    ; WRITE BLOCK
         ; EXECUTE AND GET RETURN CODE
         JSR RETCODE
         CMP #$01        ; SUCCESS?
-        JMP QUIT
+        JMP QUITDISK
 
 ;;;;;;;;;;;;;;;;;;;;;;
 ; SMARTPORT COMMANDS ;
@@ -160,7 +160,7 @@ RETURN  ; RESTORE ZEROPAGE LOCATIONS
         STA SIZEH
         PLA             ; STATUS
         CMP #$01        ; SET CARRY
-        JMP QUIT
+        JMP QUITDISK
 
 ;;;;;;;;;;;;;;;;;;
 ; HANDLER SWITCH ;
@@ -207,7 +207,9 @@ SAVE    LDA ADDRL,Y
         BPL SAVE
 
         ; GET ADDRESS OF PARAMETERS AND ADJUST STACK
+        ; STACK ABOVE ORIG SP: +1 = CALLER P, +2 = RET LO, +3 = RET HI
         CLC
+        INX
         INX
         LDA $0100,X
         STA ADDRL
@@ -325,7 +327,15 @@ PRSTR_D RTS
 ;;;;;;;;;;;;;;;;
 ; BOOT HANDLER ;
 ;;;;;;;;;;;;;;;;
-BOOT1   LDA MSLOT
+BOOT1   BIT $C082       ; Ensure motherboard ROM read is active
+        STA $C000       ; 80STORE OFF
+        STA $C002       ; RAMRD MAIN
+        STA $C004       ; RAMWRT MAIN
+        STA $C006       ; INTCXROM OFF
+        STA $C008       ; ALTZP MAIN
+        STA $C00A       ; SLOTC3ROM OFF
+        STA $C00C       ; 80COL OFF
+        LDA MSLOT
         ASL
         ASL
         ASL
@@ -495,7 +505,11 @@ DOBOOT  LDX #$01
         STA ADDRH
         STX BLOCKL
         STX BLOCKH
-        JMP PDBOOT      ; CALL PRODOS HANDLER
+        LDA MSLOT       ; Active slot ROM hi byte ($CN)
+        PHA
+        LDA #<(BOOTRD-1)
+        PHA
+        RTS             ; Call BOOTREAD in slot ROM ($CN32)
 
 BOOT2   BIT ERRTEXT     ; "SEV" -> ERROR TEXT 
         BCS DONE

@@ -26,6 +26,7 @@ SOFTWARE.
 
 #include <stdio.h>
 #include <string.h>
+#include <hardware/sync.h>
 #include <pico/stdlib.h>
 #include "transport.h"
 
@@ -60,13 +61,17 @@ SOFTWARE.
 #define PRODOS_WRITE_PROT   0x2B
 
 static volatile bool connected;
+static volatile bool reset_pending;
 
 static uint8_t units;
 static uint8_t command;
 static uint8_t sequence_number;
+static int slip_rx_state = STATE_IDL;
 
 void __time_critical_func(slip_reset)(void) {
     connected = false;
+    __dmb();
+    reset_pending = true;
 }
 
 bool slip_connected(void) {
@@ -130,24 +135,22 @@ static void send_request(const uint8_t *buffer) {
 }
 
 static int recv_byte(bool idle) {
-    static int state;
-
     if (idle) {
-        state = STATE_IDL;
+        slip_rx_state = STATE_IDL;
     }
 
     absolute_time_t time = get_absolute_time();
 
     while (true) {
+        if (!connected || reset_pending) {
+            slip_rx_state = STATE_IDL;
+            printf("recv_byte() error: reset\n");
+            return -1;
+        }
         int data = transport_read_byte();
         if (data == -1) {
-            if (!connected) {
-                state = STATE_IDL;
-                printf("recv_byte() error: reset\n");
-                return -1;
-            }
             if (absolute_time_diff_us(time, get_absolute_time()) > (idle ? 5000 : 100) * 1000) {
-                state = STATE_IDL;
+                slip_rx_state = STATE_IDL;
                 printf("recv_byte() error: timeout\n");
                 return -1;
             }
@@ -155,11 +158,11 @@ static int recv_byte(bool idle) {
             continue;
         }
 
-        switch (state) {
+        switch (slip_rx_state) {
             case STATE_IDL:
                 switch (data) {
                     case END:
-                        state = STATE_ACT;
+                        slip_rx_state = STATE_ACT;
                         break;
                     default:
                         // Ignore
@@ -168,10 +171,10 @@ static int recv_byte(bool idle) {
             case STATE_ACT:
                 switch (data) {
                     case END:
-                        state = STATE_IDL;
+                        slip_rx_state = STATE_IDL;
                         return REQ_DONE;
                     case ESC:
-                        state = STATE_ESC;
+                        slip_rx_state = STATE_ESC;
                         break;
                     default:
                         return data;
@@ -180,13 +183,13 @@ static int recv_byte(bool idle) {
             case STATE_ESC:
                 switch (data) {
                     case ESC_END:
-                        state = STATE_ACT;
+                        slip_rx_state = STATE_ACT;
                         return END;
                     case ESC_ESC:
-                        state = STATE_ACT;
+                        slip_rx_state = STATE_ACT;
                         return ESC;
                     default:
-                        state = STATE_IDL;
+                        slip_rx_state = STATE_IDL;
                         printf("recv_byte() error: slip state machine\n");
                         return -1;
                 }
@@ -351,6 +354,17 @@ void slip_command(uint8_t control, uint8_t *buffer) {
 }
 
 void slip_task(void) {
+    if (reset_pending) {
+        reset_pending = false;
+        __dmb();
+        transport_disconnect();
+        units = 0;
+        command = 0;
+        sequence_number = 0;
+        slip_rx_state = STATE_IDL;
+        connected = false;
+    }
+
     if (transport_is_connected()) {
         if (!connected) {
             connected = true;
